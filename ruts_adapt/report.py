@@ -41,6 +41,7 @@ class Reporter:
 
     Атрибуты:
         source (Measurement | None): Уровень и признаки исходника
+        facts (list[str]): Факты, по которым проверяются попытки
         attempts (list[Attempt]): Попытки в порядке появления
     """
 
@@ -49,6 +50,7 @@ class Reporter:
         self.max_attempts = max_attempts
         self.out = out
         self.source: Measurement | None = None
+        self.facts: list[str] = []
         self.attempts: list[Attempt] = []
 
     def restore(self, values: Mapping[str, Any]) -> None:
@@ -59,6 +61,7 @@ class Reporter:
             values (Mapping[str, Any]): Состояние графа
         """
         self.source = values.get("source_measurement")
+        self.facts = list(values.get("facts", []))
         self.attempts = list(values.get("attempts", []))
 
     def update(self, node: str, values: dict[str, Any]) -> None:
@@ -82,7 +85,8 @@ class Reporter:
                     "сводный класс неустойчив, и небольшая правка может сменить ступень"
                 )
         elif node == "extract_facts":
-            self._print(f"Фактов в исходном тексте: {len(values['facts'])}")
+            self.facts = values["facts"]
+            self._print(f"Фактов в исходном тексте: {len(self.facts)}")
         elif node == "rewrite":
             self._print(f"Попытка {self._current}: черновик готов")
         elif node == "measure":
@@ -107,6 +111,8 @@ class Reporter:
             self._print(
                 f"Возвращено с замечанием: {feedback}" if feedback else "Принято проверяющим"
             )
+        elif node == "revise_facts":
+            self._revised(values["facts"])
 
     def pause(self, thread: str, pause: Mapping[str, Any], tokens: int = 0) -> None:
         """
@@ -160,6 +166,21 @@ class Reporter:
             )
         self._print(f"Токены вызовов модели в этом запуске: {tokens}")
         self._warn_mtld(chosen)
+
+    def _revised(self, facts: list[str]) -> None:
+        """Что замечание изменило в фактах: убранные и прежние формулировки, затем новые"""
+        before = self.facts
+        self.facts = facts
+        removed = [fact for fact in before if fact not in facts]
+        added = [fact for fact in facts if fact not in before]
+        if not removed and not added:
+            self._print("Факты по замечанию не изменились")
+            return
+        self._print(f"Факты по замечанию: было {len(before)}, стало {len(facts)}")
+        for fact in removed:
+            self._print(f"  - {fact}")
+        for fact in added:
+            self._print(f"  + {fact}")
 
     def _warn_mtld(self, chosen: Attempt) -> None:
         """

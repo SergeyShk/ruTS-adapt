@@ -1,4 +1,4 @@
-from ruts_adapt.tasks import FactCheck, FactStatus, Verdict
+from ruts_adapt.tasks import FactAction, FactCheck, FactEdit, FactStatus, Revision, Verdict
 
 DECREE = (
     "Настоящее постановление устанавливает порядок предоставления субсидий юридическим лицам "
@@ -29,3 +29,18 @@ def verdict(*statuses: FactStatus) -> Verdict:
 
 KEPT = verdict(FactStatus.KEPT, FactStatus.KEPT)
 ONE_LOST = verdict(FactStatus.KEPT, FactStatus.LOST)
+
+
+def revision(*edits: FactAction | str) -> Revision:
+    """Пересмотр фактов FACTS по порядку номеров; строка - новая формулировка факта"""
+    return Revision(
+        edits=[
+            FactEdit(fact=number, action=edit, text="")
+            if isinstance(edit, FactAction)
+            else FactEdit(fact=number, action=FactAction.REPHRASE, text=edit)
+            for number, edit in enumerate(edits, 1)
+        ]
+    )
+
+
+UNCHANGED = revision(FactAction.KEEP, FactAction.KEEP)

@@ -21,7 +21,7 @@ def reporter():
 
 def attempt(number, text, checks=KEPT.checks, tokens=330):
     measurement = measure(text)
-    return Attempt(number, text, measurement, checks, TARGET.gap(measurement.grade), tokens)
+    return Attempt(number, text, measurement, checks, FACTS, TARGET.gap(measurement.grade), tokens)
 
 
 def test_updates():
@@ -55,22 +55,39 @@ def test_restore():
     """Продолжение потока: номер следующей попытки - после записанных"""
     report, out = reporter()
     first = attempt(1, MEDIUM)
-    report.restore({"source_measurement": SOURCE, "attempts": [first]})
-    assert (report.source, report.attempts) == (SOURCE, [first])
+    report.restore({"source_measurement": SOURCE, "facts": FACTS, "attempts": [first]})
+    assert (report.source, report.facts, report.attempts) == (SOURCE, FACTS, [first])
     report.update("measure", {"draft_measurement": measure(SIMPLE)})
     report.update("review", {"feedback": None})
     report.update("review", {"feedback": "короче"})
+    report.update("revise_facts", {"facts": FACTS})
     assert out.getvalue().splitlines() == [
         "Попытка 2: «1-3-й класс (6-8 лет)», сводный класс 1.0",
         "Принято проверяющим",
         "Возвращено с замечанием: короче",
+        "Факты по замечанию не изменились",
     ]
 
 
 def test_restore_new():
     report, _ = reporter()
     report.restore({"source": DECREE})
-    assert (report.source, report.attempts) == (None, [])
+    assert (report.source, report.facts, report.attempts) == (None, [], [])
+
+
+def test_revised_facts():
+    """Убранные и прежние формулировки, затем новые; следующий пересмотр - от нового списка"""
+    report, out = reporter()
+    report.restore({"source_measurement": SOURCE, "facts": FACTS})
+    report.update("revise_facts", {"facts": ["Есть правила о деньгах"]})
+    report.update("revise_facts", {"facts": ["Есть правила о деньгах"]})
+    assert out.getvalue().splitlines() == [
+        "Факты по замечанию: было 2, стало 1",
+        f"  - {FACTS[0]}",
+        f"  - {FACTS[1]}",
+        "  + Есть правила о деньгах",
+        "Факты по замечанию не изменились",
+    ]
 
 
 def test_pause_accepted():
@@ -175,7 +192,7 @@ def test_best_facts_only():
 def test_mtld_warning():
     long_source = measure("Кот спит на окне, а пес лежит у двери. " * 20)
     text = "Кот спит. Кот спит. " * 50
-    chosen = Attempt(1, text, measure(text), KEPT.checks, 0.0, 330)
+    chosen = Attempt(1, text, measure(text), KEPT.checks, FACTS, 0.0, 330)
     for source, warned in ((long_source, False), (replace(long_source, mtld=40.0), True)):
         report, out = reporter()
         report.source, report.attempts = source, [chosen]
@@ -191,7 +208,7 @@ def test_mtld_warning_norm(grade, warned):
     """Падение до обычного для ступени MTLD - не повод для предупреждения, без норм - повод"""
     long_source = replace(measure("Кот спит на окне, а пес лежит у двери. " * 20), mtld=1000.0)
     text = "Кот спит. Кот спит. " * 50
-    chosen = Attempt(1, text, replace(measure(text), mtld=120.0), KEPT.checks, 0.0, 330)
+    chosen = Attempt(1, text, replace(measure(text), mtld=120.0), KEPT.checks, FACTS, 0.0, 330)
     out = io.StringIO()
     report = Reporter(Target.from_grade(grade), 3, out)
     report.source, report.attempts = long_source, [chosen]
@@ -204,7 +221,7 @@ def test_mtld_warning_text():
     """Ниже обычного для ступени: предупреждение называет норму"""
     long_source = measure("Кот спит на окне, а пес лежит у двери. " * 20)
     text = "Кот спит. Кот спит. " * 50
-    chosen = Attempt(1, text, measure(text), KEPT.checks, 0.0, 330)
+    chosen = Attempt(1, text, measure(text), KEPT.checks, FACTS, 0.0, 330)
     report, out = reporter()
     report.source, report.attempts = replace(long_source, mtld=40.0), [chosen]
     report.finish(Result(Outcome.ACCEPTED, text, chosen))
@@ -218,7 +235,7 @@ def test_pause_mtld_warning():
     """Падение разнообразия видно до решения, а не только после принятия"""
     long_source = measure("Кот спит на окне, а пес лежит у двери. " * 20)
     text = "Кот спит. Кот спит. " * 50
-    chosen = Attempt(1, text, measure(text), KEPT.checks, 0.0, 330)
+    chosen = Attempt(1, text, measure(text), KEPT.checks, FACTS, 0.0, 330)
     report, out = reporter()
     report.restore({"source_measurement": replace(long_source, mtld=40.0), "attempts": [chosen]})
     report.pause("abc", {"attempt": 1, "outcome": Outcome.ACCEPTED})

@@ -24,6 +24,8 @@ class Attempt:
         text (str): Черновик
         measurement (Measurement): Уровень и признаки черновика
         checks (list[FactCheck]): Проверки фактов исходника в черновике
+        facts (list[str]): Факты, по которым проверен черновик: номера в checks - номера
+            в этом списке
         gap (float): Расстояние сводного класса до ступени цели (Target.gap)
         tokens (int): Токены писателя и судьи на эту попытку, без повторов узлов
     """
@@ -32,6 +34,7 @@ class Attempt:
     text: str
     measurement: Measurement
     checks: list[FactCheck]
+    facts: list[str]
     gap: float
     tokens: int
 
@@ -143,14 +146,16 @@ def critique(
         а другая проще, критика вместо совета называет признаки текста между
         ними - линейно по сводному классу к середине ступени. Затем список
         искаженных и потерянных фактов с цитатами судьи. Сигнал не зависит
-        от модели, которую он оценивает. Числа - с десятичной запятой
+        от модели, которую он оценивает. Числа - с десятичной запятой. Факты
+        называются по номерам в facts; факт попытки, которого в facts нет (убран
+        или переформулирован по замечанию проверяющего), не называется
 
     Аргументы:
         attempt (Attempt): Попытка, к которой критика
         attempts (list[Attempt]): Все попытки по порядку
         source (Measurement): Уровень и признаки исходного текста
         target (Target): Цель адаптации
-        facts (list[str]): Факты исходного текста
+        facts (list[str]): Факты, по которым проверяется следующая попытка
 
     Вывод:
         str: Критика для следующей попытки
@@ -191,16 +196,29 @@ def critique(
             f"{item.measurement.complex_words:.0%} слов от пяти слогов"
             for item in attempts
         ]
-    if attempt.distorted:
+    distorted = _renumbered(attempt, attempt.distorted, facts)
+    if distorted:
         lines.append("Искажены факты, верните их точный смысл:")
         lines += [
-            f"{check.fact}. {facts[check.fact - 1]} - в черновике: «{check.quote}»"
-            for check in attempt.distorted
+            f"{number}. {facts[number - 1]} - в черновике: «{check.quote}»"
+            for number, check in distorted
         ]
-    if attempt.lost:
+    lost = _renumbered(attempt, attempt.lost, facts)
+    if lost:
         lines.append("Потеряны факты, верните их:")
-        lines += [f"{check.fact}. {facts[check.fact - 1]}" for check in attempt.lost]
+        lines += [f"{number}. {facts[number - 1]}" for number, _ in lost]
     return "\n".join(lines)
+
+
+def _renumbered(
+    attempt: Attempt, checks: list[FactCheck], facts: list[str]
+) -> list[tuple[int, FactCheck]]:
+    """Проверки фактов попытки с номерами в facts; факты, которых там нет, пропускаются"""
+    return [
+        (facts.index(text) + 1, check)
+        for check in checks
+        if (text := attempt.facts[check.fact - 1]) in facts
+    ]
 
 
 def _advice(attempt: Attempt, target: Target) -> str:

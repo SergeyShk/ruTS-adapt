@@ -6,9 +6,19 @@ from ruts_adapt.attempts import Outcome
 from ruts_adapt.graph import Context, _retryable, build_graph
 from ruts_adapt.measure import Target, measure
 from ruts_adapt.model import ModelError
-from ruts_adapt.tasks import Draft, Facts, FactStatus, Verdict
+from ruts_adapt.tasks import Draft, FactAction, FactCheck, Facts, FactStatus, Verdict
 from tests.fakes import FakeChatModel, anthropic
-from tests.samples import DECREE, FACTS, KEPT, MEDIUM, ONE_LOST, SIMPLE, verdict
+from tests.samples import (
+    DECREE,
+    FACTS,
+    KEPT,
+    MEDIUM,
+    ONE_LOST,
+    SIMPLE,
+    UNCHANGED,
+    revision,
+    verdict,
+)
 
 FAST = RetryPolicy(initial_interval=0.0, jitter=False, retry_on=_retryable)
 
@@ -156,7 +166,7 @@ def test_review_approve():
 
 def test_review_reject():
     """Возвращенный кандидат переписывается с замечанием, даже сверх лимита попыток"""
-    writer, judge = models(drafts=[SIMPLE, SIMPLE + " Это все."], verdicts=[KEPT, KEPT])
+    writer, judge = models(drafts=[SIMPLE, SIMPLE + " Это все."], verdicts=[KEPT, UNCHANGED, KEPT])
     graph, context = saved(writer, judge, max_attempts=1)
     graph.invoke(Command(resume={"feedback": "короче"}), CONFIG, context=context)
     snapshot = graph.get_state(CONFIG)
@@ -171,7 +181,9 @@ def test_review_reject():
 def test_review_best_candidate():
     """После лимита на решение уходит лучшая попытка, и замечание относится к ней"""
     lossy = verdict(FactStatus.KEPT, FactStatus.LOST)
-    writer, judge = models(drafts=[MEDIUM, SIMPLE, SIMPLE], verdicts=[KEPT, lossy, KEPT])
+    writer, judge = models(
+        drafts=[MEDIUM, SIMPLE, SIMPLE], verdicts=[KEPT, lossy, UNCHANGED, KEPT]
+    )
     graph, context = saved(writer, judge, max_attempts=2)
     assert graph.get_state(CONFIG).interrupts[0].value == {"attempt": 1, "outcome": Outcome.BEST}
     graph.invoke(Command(resume={"feedback": "проще"}), CONFIG, context=context)
@@ -185,7 +197,9 @@ def test_review_best_candidate():
 
 def test_review_remarks_kept():
     """Замечание проверяющего остается в критике и следующих попыток, а не только первой"""
-    writer, judge = models(drafts=[SIMPLE, MEDIUM, SIMPLE + " Это все."], verdicts=[KEPT] * 3)
+    writer, judge = models(
+        drafts=[SIMPLE, MEDIUM, SIMPLE + " Это все."], verdicts=[KEPT, UNCHANGED, KEPT, KEPT]
+    )
     graph, context = saved(writer, judge, max_attempts=3)
     graph.invoke(Command(resume={"feedback": "без терминов"}), CONFIG, context=context)
     snapshot = graph.get_state(CONFIG)
@@ -199,7 +213,7 @@ def test_review_remarks_kept():
 
 def test_review_rejected_not_candidate():
     """Если попытка после возврата хуже, на решение уходит она, а не возвращенная"""
-    writer, judge = models(drafts=[SIMPLE, MEDIUM], verdicts=[KEPT, KEPT])
+    writer, judge = models(drafts=[SIMPLE, MEDIUM], verdicts=[KEPT, UNCHANGED, KEPT])
     graph, context = saved(writer, judge, max_attempts=1)
     graph.invoke(Command(resume={"feedback": "иначе"}), CONFIG, context=context)
     assert graph.get_state(CONFIG).interrupts[0].value == {"attempt": 2, "outcome": Outcome.BEST}
@@ -210,7 +224,7 @@ def test_review_rejected_not_candidate():
 def test_review_candidate_has_remark():
     """После возврата на решение уходит попытка с замечанием, а не более ранняя без него"""
     lossy = verdict(FactStatus.KEPT, FactStatus.LOST)
-    writer, judge = models(drafts=[MEDIUM] * 3, verdicts=[KEPT, lossy, lossy])
+    writer, judge = models(drafts=[MEDIUM] * 3, verdicts=[KEPT, lossy, UNCHANGED, lossy])
     graph, context = saved(writer, judge, max_attempts=2)
     assert graph.get_state(CONFIG).interrupts[0].value["attempt"] == 1
     graph.invoke(Command(resume={"feedback": "проще"}), CONFIG, context=context)
@@ -220,6 +234,33 @@ def test_review_candidate_has_remark():
     assert snapshot.interrupts[0].value == {"attempt": 3, "outcome": Outcome.BEST}
     state = graph.invoke(Command(resume={"feedback": None}), CONFIG, context=context)
     assert state["result"].attempt.number == 3
+
+
+def test_review_revised_facts():
+    """Замечание пересматривает факты: следующая попытка пишется и проверяется по новому списку"""
+    writer, judge = models(
+        drafts=[SIMPLE, SIMPLE],
+        verdicts=[
+            ONE_LOST,
+            revision(FactAction.DROP, FactAction.KEEP),
+            Verdict(checks=[FactCheck(fact=1, status=FactStatus.KEPT, quote="цитата")]),
+        ],
+    )
+    graph, context = saved(writer, judge, max_attempts=1)
+    assert graph.get_state(CONFIG).interrupts[0].value == {"attempt": 1, "outcome": Outcome.BEST}
+    graph.invoke(Command(resume={"feedback": "без постановления"}), CONFIG, context=context)
+    snapshot = graph.get_state(CONFIG)
+    assert snapshot.values["facts"] == [FACTS[1]]
+    first, second = snapshot.values["attempts"]
+    assert (first.facts, second.facts) == (FACTS, [FACTS[1]])
+    assert snapshot.interrupts[0].value == {"attempt": 2, "outcome": Outcome.ACCEPTED}
+    revise = judge.requests[2][1].content
+    assert f"<факты>\n1. {FACTS[0]}\n2. {FACTS[1]}\n</факты>" in revise
+    assert "<замечание>\nбез постановления\n</замечание>" in revise
+    prompt = writer.requests[1][1].content
+    assert f"<факты>\n1. {FACTS[1]}\n</факты>" in prompt
+    assert f"Потеряны факты, верните их:\n1. {FACTS[1]}\n" in prompt
+    assert f"<факты>\n1. {FACTS[1]}\n</факты>" in judge.requests[3][1].content
 
 
 def test_resume_after_error():

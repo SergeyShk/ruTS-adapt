@@ -23,7 +23,8 @@ class Context:
 
     Атрибуты:
         writer (BaseChatModel): Модель писателя
-        judge (BaseChatModel): Модель судьи: факты исходника и их проверка
+        judge (BaseChatModel): Модель судьи: факты исходника, их пересмотр по замечанию
+            проверяющего и проверка
     """
 
     writer: BaseChatModel
@@ -40,7 +41,8 @@ class State(TypedDict):
         max_attempts (int): Наибольшее число попыток
         review (bool): Остановиться перед итогом и ждать решения человека
         source_measurement (Measurement): Уровень и признаки исходника
-        facts (list[str]): Факты исходника, выписанные один раз
+        facts (list[str]): Факты исходника, выписанные один раз; замечание проверяющего
+            может их пересмотреть
         draft (str): Черновик текущей попытки
         draft_tokens (int): Токены писателя на черновик
         draft_measurement (Measurement): Уровень и признаки черновика
@@ -137,6 +139,7 @@ def record(state: State) -> dict[str, Any]:
         text=state["draft"],
         measurement=state["draft_measurement"],
         checks=state["checks"],
+        facts=state["facts"],
         gap=state["target"].gap(state["draft_measurement"].grade),
         tokens=state["draft_tokens"] + state["judge_tokens"],
     )
@@ -174,9 +177,17 @@ def review(state: State) -> dict[str, Any]:
     }
 
 
-def after_review(state: State) -> Literal["finish", "critique"]:
-    """Принятый кандидат - итог, возвращенный - на новую попытку"""
-    return "critique" if state.get("feedback") else "finish"
+def after_review(state: State) -> Literal["finish", "revise_facts"]:
+    """Принятый кандидат - итог, возвращенный - на пересмотр фактов и новую попытку"""
+    return "revise_facts" if state.get("feedback") else "finish"
+
+
+def revise_facts(state: State, runtime: Runtime[Context]) -> dict[str, Any]:
+    """Факты по замечанию проверяющего: следующие попытки проверяются по новому списку"""
+    reply = tasks.revise_facts(
+        runtime.context.judge, state["source"], state["facts"], state["remarks"][-1]
+    )
+    return {"facts": reply.output}
 
 
 def criticize(state: State) -> dict[str, Any]:
@@ -223,8 +234,9 @@ def build_graph(
         сохранены; после лимита попыток выбирается лучшая, иначе критика без
         модели уходит писателю на следующую попытку. Узлы с моделью повторяются
         при ответе не по схеме. С review в состоянии граф перед итогом ждет
-        решения человека (review), с чекпоинтером - сохраняет состояние после
-        каждого шага и продолжается с места остановки
+        решения человека (review); возвращенный с замечанием кандидат идет
+        на пересмотр фактов по замечанию и критику. С чекпоинтером граф сохраняет
+        состояние после каждого шага и продолжается с места остановки
 
     Аргументы:
         retry_policy (RetryPolicy): Политика повторов узлов с моделью
@@ -243,6 +255,7 @@ def build_graph(
     graph.add_node("record", record)
     graph.add_node("critique", criticize)
     graph.add_node("review", review)
+    graph.add_node("revise_facts", revise_facts, retry_policy=retry_policy)
     graph.add_node("finish", finish)
     graph.add_edge(START, "measure_source")
     graph.add_conditional_edges("measure_source", after_source)
@@ -252,6 +265,7 @@ def build_graph(
     graph.add_edge(["measure", "judge"], "record")
     graph.add_conditional_edges("record", route)
     graph.add_conditional_edges("review", after_review)
+    graph.add_edge("revise_facts", "critique")
     graph.add_edge("critique", "rewrite")
     graph.add_edge("finish", END)
     return graph.compile(checkpointer=checkpointer)
