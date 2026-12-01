@@ -277,7 +277,8 @@ def _openai_stop(raw: AIMessage) -> tuple[Stop, str | None]:
     """Итог ответа OpenAI: finish_reason в Chat Completions, status в Responses API"""
     metadata = raw.response_metadata
     incomplete = (metadata.get("incomplete_details") or {}).get("reason")
-    reason = metadata.get("finish_reason") or incomplete or metadata.get("status")
+    # langchain-openai с 1.8.5 пишет status ответа Responses API и в finish_reason
+    reason = incomplete or metadata.get("finish_reason") or metadata.get("status")
     refusal = raw.additional_kwargs.get("refusal") or next(
         (
             block.get("refusal")
