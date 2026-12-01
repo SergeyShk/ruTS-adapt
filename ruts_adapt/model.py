@@ -26,6 +26,8 @@ TIMEOUT = 600
 OLLAMA_TIMEOUT = 1800
 # Ошибки посреди потока Claude: приходят со статусом 200, и SDK их не повторяет
 TRANSIENT_STREAM_ERRORS = {"overloaded_error", "api_error"}
+# Сеть, таймаут и обрыв тела ответа в httpx и httpx2: SDK пропускают их наружу без своей обертки
+TRANSPORT_ERRORS = {"NetworkError", "TimeoutException", "RemoteProtocolError"}
 GEMINI_REFUSALS = {
     "SAFETY",
     "RECITATION",
@@ -222,6 +224,9 @@ def ask(model: BaseChatModel, system: str, prompt: str, schema: type[SchemaT]) -
     except ContextOverflowError as error:
         raise ModelError(_OVERFLOW.format(name=name)) from error
     except Exception as error:
+        # langchain-openai ищет код в тексте ошибки, а openai 3 пишет туда только сообщение
+        if getattr(error, "code", None) == "context_length_exceeded":
+            raise ModelError(_OVERFLOW.format(name=name)) from error
         raise ModelError(
             f"Модель {name} не ответила: {type(error).__name__}: {error}",
             retryable=_transient(error),
@@ -375,9 +380,16 @@ def _transient(error: Exception) -> bool:
     Описание:
         Ошибки провайдеров LangChain сам отмечает is_retryable; SDK их уже
         повторил, но повтор узла позже может помочь. Ошибка посреди потока
-        Claude приходит со статусом 200 и без такой отметки
+        Claude приходит со статусом 200 и без такой отметки, а обрыв соединения
+        посреди потока и сбои сети у части SDK - исключением httpx или httpx2
+        (TRANSPORT_ERRORS)
     """
     if getattr(error, "is_retryable", False) or isinstance(error, (ConnectionError, TimeoutError)):
+        return True
+    if any(
+        kind.__module__.split(".")[0] in ("httpx", "httpx2") and kind.__name__ in TRANSPORT_ERRORS
+        for kind in type(error).__mro__
+    ):
         return True
     body = getattr(error, "body", None)
     return (

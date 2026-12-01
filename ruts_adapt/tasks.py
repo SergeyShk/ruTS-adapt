@@ -206,7 +206,7 @@ def rewrite(
         f"{number(measurement.words_per_sent)} слова в предложении, "
         f"{number(measurement.syllables_per_word, 2)} слога и "
         f"{number(measurement.letters_per_word, 2)} буквы в слове, "
-        f"{measurement.complex_words:.0%} слов от пяти слогов."
+        f"{number(100 * measurement.complex_words)}% слов от пяти слогов."
     )
     norm = target.describe_norm()
     if norm is not None:

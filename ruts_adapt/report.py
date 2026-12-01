@@ -43,6 +43,8 @@ class Reporter:
         source (Measurement | None): Уровень и признаки исходника
         facts (list[str]): Факты, по которым проверяются попытки
         attempts (list[Attempt]): Попытки в порядке появления
+        after (int): Число попыток при последнем возврате проверяющим: они итогом
+            не выбираются
     """
 
     def __init__(self, target: Target, max_attempts: int, out: TextIO) -> None:
@@ -52,6 +54,7 @@ class Reporter:
         self.source: Measurement | None = None
         self.facts: list[str] = []
         self.attempts: list[Attempt] = []
+        self.after = 0
 
     def restore(self, values: Mapping[str, Any]) -> None:
         """
@@ -63,6 +66,7 @@ class Reporter:
         self.source = values.get("source_measurement")
         self.facts = list(values.get("facts", []))
         self.attempts = list(values.get("attempts", []))
+        self.after = values.get("rejected_after", 0)
 
     def update(self, node: str, values: dict[str, Any]) -> None:
         """
@@ -111,6 +115,8 @@ class Reporter:
             self._print(
                 f"Возвращено с замечанием: {feedback}" if feedback else "Принято проверяющим"
             )
+            if feedback:
+                self.after = values["rejected_after"]
         elif node == "revise_facts":
             self._revised(values["facts"])
 
@@ -127,6 +133,7 @@ class Reporter:
         chosen = next(item for item in self.attempts if item.number == pause["attempt"])
         self._print("")
         self._print(table(self.source, self.attempts, chosen))
+        self._earlier()
         self._print("")
         verdict = (
             "на уровне цели, все факты сохранены"
@@ -156,6 +163,7 @@ class Reporter:
         assert chosen is not None and self.source is not None
         self._print("")
         self._print(table(self.source, self.attempts, chosen))
+        self._earlier()
         self._print("")
         if result.outcome is Outcome.ACCEPTED:
             self._print(f"Готово: попытка {chosen.number} на уровне цели, все факты сохранены")
@@ -166,6 +174,23 @@ class Reporter:
             )
         self._print(f"Токены вызовов модели в этом запуске: {tokens}")
         self._warn_mtld(chosen)
+
+    def _earlier(self) -> None:
+        """Попытки до последнего возврата: итогом не выбираются, факты в них могли быть другими"""
+        if not self.after:
+            return
+        single = self.after == 1
+        line = (
+            ("Попытка 1 написана" if single else f"Попытки 1-{self.after} написаны")
+            + " до замечания проверяющего и итогом не "
+            + ("выбирается" if single else "выбираются")
+        )
+        if any(attempt.facts != self.facts for attempt in self.attempts[: self.after]):
+            line += (
+                f"; факты в {'ней' if single else 'них'} проверены по прежнему списку, "
+                f"сейчас фактов {len(self.facts)}"
+            )
+        self._print(line)
 
     def _revised(self, facts: list[str]) -> None:
         """Что замечание изменило в фактах: убранные и прежние формулировки, затем новые"""

@@ -1,3 +1,4 @@
+import logging
 import sqlite3
 import time
 from collections.abc import Iterator
@@ -19,6 +20,11 @@ DATABASE = "checkpoints.sqlite"
 LOCKS = "locks"
 # Секунды ожидания, пока другой процесс создает таблицы новой базы
 SETUP_TIMEOUT = 5.0
+
+# Объект изменившегося класса бывает только в потоке другой версии: о нем скажет сверка версии
+logging.getLogger("langgraph.checkpoint.serde.jsonplus").addFilter(
+    lambda record: not record.getMessage().startswith("Could not reconstruct")
+)
 
 
 class ThreadBusyError(Exception):

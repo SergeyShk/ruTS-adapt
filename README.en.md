@@ -95,8 +95,8 @@ The exit code tells whether the text passed the check, which helps when processi
 | 0 | the text is at the target level with all facts kept, or the source text is already at the level | the final text |
 | 3 | no attempt passed the check, the best one is chosen | the best attempt |
 | 4 | a candidate waits for a decision (`-r`) | empty |
-| 1 | a model or storage error | empty |
-| 2 | invalid arguments, settings or text; the thread is busy with another run | empty |
+| 1 | a model error or a failure to save the thread | empty |
+| 2 | invalid arguments, settings or text; the thread storage cannot be opened; the thread is busy with another run, damaged or saved by another version | empty |
 | 130 | Ctrl+C | empty |
 
 ### Human review and resuming

@@ -59,7 +59,7 @@ def test_restore():
     assert (report.source, report.facts, report.attempts) == (SOURCE, FACTS, [first])
     report.update("measure", {"draft_measurement": measure(SIMPLE)})
     report.update("review", {"feedback": None})
-    report.update("review", {"feedback": "короче"})
+    report.update("review", {"feedback": "короче", "rejected_after": 1})
     report.update("revise_facts", {"facts": FACTS})
     assert out.getvalue().splitlines() == [
         "Попытка 2: «1-3-й класс (6-8 лет)», сводный класс 1.0",
@@ -114,6 +114,41 @@ def test_pause_best():
         "(старше 22 лет)» вместо «1-3-й класс (6-8 лет)», искажено или потеряно фактов: 1. "
         "Черновик:"
     ) in out.getvalue()
+
+
+def test_pause_after_reject():
+    """Попытка до возврата не выбирается, и ее факты проверены по прежнему списку"""
+    report, out = reporter()
+    first = attempt(1, SIMPLE)
+    kept = verdict(FactStatus.KEPT).checks
+    second = replace(attempt(2, SIMPLE, kept), facts=FACTS[1:])
+    report.restore(
+        {
+            "source_measurement": SOURCE,
+            "facts": FACTS[1:],
+            "attempts": [first, second],
+            "rejected_after": 1,
+        }
+    )
+    report.pause("abc", {"attempt": 2, "outcome": Outcome.ACCEPTED})
+    assert (
+        "\nПопытка 1 написана до замечания проверяющего и итогом не выбирается; факты в ней "
+        "проверены по прежнему списку, сейчас фактов 1\n\n"
+    ) in out.getvalue()
+
+
+def test_finish_after_rejects():
+    """Список фактов не менялся: только о попытках до возврата"""
+    report, out = reporter()
+    report.restore({"source_measurement": SOURCE, "facts": FACTS})
+    for number in (1, 2):
+        report.update("record", {"attempts": [attempt(number, SIMPLE)]})
+    report.update("review", {"feedback": "короче", "rejected_after": 2})
+    report.update("record", {"attempts": [attempt(3, SIMPLE)]})
+    report.finish(Result(Outcome.ACCEPTED, SIMPLE, report.attempts[-1]))
+    assert "\nПопытки 1-2 написаны до замечания проверяющего и итогом не выбираются\n\n" in (
+        out.getvalue()
+    )
 
 
 def test_direction():

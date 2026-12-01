@@ -129,11 +129,13 @@ def main(argv: Sequence[str] | None = None) -> None:
         "и RUTS_ADAPT_JUDGE_MODEL в виде провайдер:модель (anthropic, openai, google_genai, "
         "ollama), по умолчанию anthropic:claude-opus-5-5; усилие и лимит ответа - "
         "RUTS_ADAPT_<WRITER|JUDGE>_EFFORT и _MAX_TOKENS, окно контекста локальной модели - "
-        "_CONTEXT, каталог данных с потоками - RUTS_ADAPT_DATA_DIR. Ключи API - переменные "
-        "провайдеров: ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY. Коды возврата: 0 - текст "
-        f"на уровне цели, {NOT_ACCEPTED} - лучшая попытка не прошла проверку (текст все равно "
-        f"в stdout), {PAUSED} - кандидат ждет решения, 1 - ошибка модели, 2 - неверные "
-        "аргументы, настройки или текст, 130 - Ctrl+C",
+        "_CONTEXT, резервная модель Claude при отказе - RUTS_ADAPT_FALLBACKS (1 или 0), каталог "
+        "данных с потоками - RUTS_ADAPT_DATA_DIR. Ключи API - переменные провайдеров: "
+        "ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY или GEMINI_API_KEY. Коды возврата: "
+        f"0 - текст на уровне цели, {NOT_ACCEPTED} - лучшая попытка не прошла проверку (текст "
+        f"все равно в stdout), {PAUSED} - кандидат ждет решения, 1 - ошибка модели или записи "
+        "потока, 2 - неверные аргументы, настройки или текст, хранилище потоков не открывается, "
+        "поток занят другим запуском, поврежден или сохранен другой версией, 130 - Ctrl+C",
     )
     parser.arguments.add_argument(
         "file",
