@@ -137,6 +137,34 @@ def test_pause_after_reject():
     ) in out.getvalue()
 
 
+@pytest.mark.parametrize(
+    ("after", "where"),
+    [(2, "попытке 1"), (3, "попытках 1-2")],
+    ids=["one-old", "two-old"],
+)
+def test_pause_after_two_rejects(after, where):
+    """Второй возврат не менял фактов: прежний список - только у попыток до первого"""
+    report, out = reporter()
+    kept = verdict(FactStatus.KEPT).checks
+    attempts = [attempt(number, SIMPLE) for number in range(1, after)] + [
+        replace(attempt(number, SIMPLE, kept), facts=FACTS[1:])
+        for number in range(after, after + 2)
+    ]
+    report.restore(
+        {
+            "source_measurement": SOURCE,
+            "facts": FACTS[1:],
+            "attempts": attempts,
+            "rejected_after": after,
+        }
+    )
+    report.pause("abc", {"attempt": after + 1, "outcome": Outcome.ACCEPTED})
+    assert (
+        f"\nПопытки 1-{after} написаны до замечания проверяющего и итогом не выбираются; "
+        f"факты в {where} проверены по прежнему списку, сейчас фактов 1\n"
+    ) in out.getvalue()
+
+
 def test_finish_after_rejects():
     """Список фактов не менялся: только о попытках до возврата"""
     report, out = reporter()

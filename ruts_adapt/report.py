@@ -176,7 +176,13 @@ class Reporter:
         self._warn_mtld(chosen)
 
     def _earlier(self) -> None:
-        """Попытки до последнего возврата: итогом не выбираются, факты в них могли быть другими"""
+        """
+        Попытки до последнего возврата: итогом не выбираются, факты в части из них другие
+
+        Описание:
+            Список фактов меняет только возврат, поэтому попытки, проверенные
+            по прежнему списку, идут подряд с первой
+        """
         if not self.after:
             return
         single = self.after == 1
@@ -185,10 +191,14 @@ class Reporter:
             + " до замечания проверяющего и итогом не "
             + ("выбирается" if single else "выбираются")
         )
-        if any(attempt.facts != self.facts for attempt in self.attempts[: self.after]):
+        old = [item.number for item in self.attempts[: self.after] if item.facts != self.facts]
+        if old:
+            if old[-1] == self.after:
+                where = "ней" if single else "них"
+            else:
+                where = "попытке 1" if old[-1] == 1 else f"попытках 1-{old[-1]}"
             line += (
-                f"; факты в {'ней' if single else 'них'} проверены по прежнему списку, "
-                f"сейчас фактов {len(self.facts)}"
+                f"; факты в {where} проверены по прежнему списку, сейчас фактов {len(self.facts)}"
             )
         self._print(line)
 
