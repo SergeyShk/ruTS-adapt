@@ -10,8 +10,8 @@ from .tasks import FactCheck, FactStatus
 MTLD_DROP = 0.3
 MTLD_MIN_WORDS = 100
 # Ступени без норм: предложение короткое до верхней границы нормы 4-6, длинное - от нее же у 10-11
-SHORT_SENTENCE = LEVEL_NORMS[4]["words_per_sent"][1]
-LONG_SENTENCE = LEVEL_NORMS[10]["words_per_sent"][1]
+SHORT_SENTENCE = LEVEL_NORMS["fiction"][4]["words_per_sent"][1]
+LONG_SENTENCE = LEVEL_NORMS["fiction"][10]["words_per_sent"][1]
 
 
 @dataclass(frozen=True)
