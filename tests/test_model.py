@@ -214,7 +214,7 @@ def test_chat_model_ollama_context():
     [
         (anthropic(ANSWER), "claude-opus-5-5"),
         (openai(ANSWER), "gpt-5-2025-08-07"),
-        (openai(ANSWER, finish_reason=None, status="completed"), "gpt-5-2025-08-07"),
+        (openai(ANSWER, finish_reason="completed", status="completed"), "gpt-5-2025-08-07"),
         (gemini(ANSWER), "gemini-2.5-pro"),
         (ollama(ANSWER), "qwen3:30b"),
     ],
@@ -305,7 +305,7 @@ def test_ask_string_blocks():
         (openai(finish_reason="content_filter"), "content_filter", "gpt-5-2025-08-07"),
         (
             openai(
-                finish_reason=None,
+                finish_reason="incomplete",
                 status="incomplete",
                 incomplete_details={"reason": "content_filter"},
             ),
@@ -359,7 +359,7 @@ def test_refusal(reply, detail, name):
         (openai('{"words": ["ко', finish_reason="length"), "gpt-5-2025-08-07"),
         (
             openai(
-                finish_reason=None,
+                finish_reason="incomplete",
                 status="incomplete",
                 incomplete_details={"reason": "max_output_tokens"},
             ),
