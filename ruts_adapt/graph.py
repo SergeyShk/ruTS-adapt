@@ -102,7 +102,7 @@ def after_source(state: State) -> Literal["finish", "extract_facts"]:
 
 
 def extract_facts(state: State, runtime: Runtime[Context]) -> dict[str, Any]:
-    """Факты исходника: один раз, все черновики сверяются с одним списком"""
+    """Факты исходника: один раз; дальше их меняет только пересмотр по замечанию проверяющего"""
     reply = tasks.extract_facts(runtime.context.judge, state["source"])
     return {"facts": reply.output}
 

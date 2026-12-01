@@ -117,7 +117,7 @@ uv run ruts-adapt -t dorset --approve                       # accept the text
 uv run ruts-adapt -t dorset --reject "без латинских названий"  # send it back with a remark
 ```
 
-A rejected text is rewritten with the remark taken into account, even after the attempt limit, and waits for a decision again. The remark stays in force for later attempts too. If the remark allows leaving out part of the content - a term, a name, a detail - the judge first revises the list of facts by it, and later attempts are checked against the new list: a text without the name it was asked to drop does not count as having lost a fact. The command output shows which facts were dropped or rephrased. `ruts-adapt -t dorset` without a decision shows the waiting candidate again.
+A rejected text is rewritten with the remark taken into account, even after the attempt limit, and waits for a decision again. The remark stays in force for later attempts too. If the remark names what part of the content may be left out - a term, a name, a detail - the judge first revises the list of facts by it, and later attempts are checked against the new list: a text without the name it was asked to drop does not count as having lost a fact. The command output shows which facts were dropped or rephrased. `ruts-adapt -t dorset` without a decision shows the waiting candidate again.
 
 ## Models and settings
 
@@ -200,7 +200,7 @@ Orange nodes call a model, blue ones measure the text with ruTS, the yellow one 
 | `record` | builds the attempt: text, level, fact checks, distance to the target level, tokens | `attempts` |
 | `critique` | writes a critique without a model: how much harder or easier the text is than the target, its features next to the source's and the level norms (for grades 1-3 and 4-6), all previous attempts, distorted and lost facts, human remarks | `critique`, `previous`; resets `feedback` |
 | `review` | stops the graph and waits for a human decision: accept the candidate or send it back with a remark | `feedback`, `remarks`, `rejected`, `rejected_after` |
-| `revise_facts` | the judge revises the list of facts by the remark: keeps, drops or rephrases each fact if the remark allows leaving it out wholly or in part; later attempts are checked against the new list | `facts` |
+| `revise_facts` | the judge revises the list of facts by the remark: keeps, drops or rephrases each fact if the remark names what of it may be left out; a remark like "shorter" or "simpler" leaves the facts as they are; later attempts are checked against the new list | `facts` |
 | `finish` | chooses the result: the source text if it is already at the level, the accepted attempt or the best one; after a human sends a text back, only among the attempts written after that | `result` |
 
 **Parallel branches.** `measure` and `judge` run in the same graph step, and `record` waits for both.
