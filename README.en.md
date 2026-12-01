@@ -117,11 +117,11 @@ uv run ruts-adapt -t dorset --approve                       # accept the text
 uv run ruts-adapt -t dorset --reject "без латинских названий"  # send it back with a remark
 ```
 
-A rejected text is rewritten with the remark taken into account, even after the attempt limit, and waits for a decision again. The remark stays in force for later attempts too. `ruts-adapt -t dorset` without a decision shows the waiting candidate again.
+A rejected text is rewritten with the remark taken into account, even after the attempt limit, and waits for a decision again. The remark stays in force for later attempts too. If the remark names what part of the content may be left out - a term, a name, a detail - the judge first revises the list of facts by it, and later attempts are checked against the new list: a text without the name it was asked to drop does not count as having lost a fact. The command output shows which facts were dropped or rephrased. `ruts-adapt -t dorset` without a decision shows the waiting candidate again.
 
 ## Models and settings
 
-The writer rewrites the text; the judge extracts the facts of the source text and checks every attempt against them. The model of each role is set by an environment variable as `provider:model`:
+The writer rewrites the text; the judge extracts the facts of the source text, revises them by a human remark and checks every attempt against them. The model of each role is set by an environment variable as `provider:model`:
 
 ```bash
 export RUTS_ADAPT_JUDGE_MODEL=openai:gpt-5
@@ -173,7 +173,9 @@ flowchart TD
 
     review{{"<b>review</b><br/>interrupt: human decision"}}
     review -.->|"--approve"| finish
-    review -.->|"--reject REMARK"| critique
+    review -.->|"--reject REMARK"| revise_facts
+    revise_facts["<b>revise_facts</b><br/>judge: facts by the remark -<br/>keep, drop, rephrase"]
+    revise_facts --> critique
 
     finish["<b>finish</b><br/>result: the source text, the accepted<br/>or the best attempt"]
     finish --> done(["final text"])
@@ -181,7 +183,7 @@ flowchart TD
     classDef model fill:#fde2c8,stroke:#d9822b,color:#000
     classDef ruts fill:#d6e9f8,stroke:#3b82c4,color:#000
     classDef human fill:#fff3b0,stroke:#c9a800,color:#000
-    class extract_facts,rewrite,judge model
+    class extract_facts,rewrite,judge,revise_facts model
     class measure_source,measure ruts
     class review human
 ```
@@ -191,13 +193,14 @@ Orange nodes call a model, blue ones measure the text with ruTS, the yellow one 
 | Node | What it does | What it writes to the state |
 | :-- | :-- | :-- |
 | `measure_source` | ruTS measures the source text: consensus grade, level and features | `source_measurement` |
-| `extract_facts` | the judge extracts the facts of the source text - short statements that convey the meaning rather than the terms; one list for all attempts | `facts` |
+| `extract_facts` | the judge extracts the facts of the source text - short statements that convey the meaning rather than the terms; one list for all attempts until a human remark revises it | `facts` |
 | `rewrite` | the writer rewrites the source text for the target level; from the second attempt on it sees the previous draft and its critique | `draft`, `draft_tokens` |
 | `measure` | ruTS measures the draft | `draft_measurement` |
 | `judge` | the judge decides for each fact whether it is kept, distorted or lost, and quotes the draft | `checks`, `judge_tokens` |
 | `record` | builds the attempt: text, level, fact checks, distance to the target level, tokens | `attempts` |
 | `critique` | writes a critique without a model: how much harder or easier the text is than the target, its features next to the source's and the level norms (for grades 1-3 and 4-6), all previous attempts, distorted and lost facts, human remarks | `critique`, `previous`; resets `feedback` |
 | `review` | stops the graph and waits for a human decision: accept the candidate or send it back with a remark | `feedback`, `remarks`, `rejected`, `rejected_after` |
+| `revise_facts` | the judge revises the list of facts by the remark: keeps, drops or rephrases each fact if the remark names what of it may be left out; a remark like "shorter" or "simpler" leaves the facts as they are; later attempts are checked against the new list | `facts` |
 | `finish` | chooses the result: the source text if it is already at the level, the accepted attempt or the best one; after a human sends a text back, only among the attempts written after that | `result` |
 
 **Parallel branches.** `measure` and `judge` run in the same graph step, and `record` waits for both.
@@ -208,7 +211,7 @@ Orange nodes call a model, blue ones measure the text with ruTS, the yellow one 
 
 **Loop.** Every attempt rewrites the source text, not the previous draft, so errors do not accumulate. The critique is built from the ruTS measurements and the judge's verdict and does not depend on the model it evaluates.
 
-**Retries.** A model node (`extract_facts`, `rewrite`, `judge`) is called up to three times with pauses of 2 and 4 s if a retry may help: the response does not match the schema, the model stopped unexpectedly, no facts were found in the text, the draft is empty or not in Russian, the judge did not rate every fact exactly once, the server is overloaded or failing, the rate limit is exceeded, the network dropped or the response timed out. A refusal, a response cut off by the token limit, a text that does not fit the context window, and an invalid key or request fail at once; such a run resumes by the thread name.
+**Retries.** A model node (`extract_facts`, `rewrite`, `judge`, `revise_facts`) is called up to three times with pauses of 2 and 4 s if a retry may help: the response does not match the schema, the model stopped unexpectedly, no facts were found in the text, the draft is empty or not in Russian, the judge did not rate every fact exactly once or did not revise them by the rules, the server is overloaded or failing, the rate limit is exceeded, the network dropped or the response timed out. A refusal, a response cut off by the token limit, a text that does not fit the context window, and an invalid key or request fail at once; such a run resumes by the thread name.
 
 **Saving and resuming.** A SQLite checkpointer writes the thread state to `checkpoints.sqlite` in the data directory after every step; the thread name is the `thread_id`. The `review` node calls `interrupt`: the graph stops, and `--approve` or `--reject` resume it through `Command(resume=...)`. An interrupted run resumes from the last saved step. After a run only the last checkpoint of the thread is kept: resuming needs nothing more.
 

@@ -19,7 +19,7 @@ from ruts_adapt.cli import ArgumentParser, main
 from ruts_adapt.graph import build_graph
 from ruts_adapt.tasks import Draft, Facts, Verdict
 from tests.fakes import FakeChatModel, anthropic
-from tests.samples import DECREE, FACTS, KEPT, MEDIUM, SIMPLE
+from tests.samples import DECREE, FACTS, KEPT, MEDIUM, SIMPLE, UNCHANGED
 from tests.test_graph import FAST
 
 VERSION = f"ruts-adapt {ruts_adapt.__version__}, ruts {version('ruts')}\n"
@@ -467,11 +467,11 @@ def test_review_reject(capsys, models, stdin):
     run(["-g", "2", "-r", "-t", "demo"], code=cli.PAUSED)
     capsys.readouterr()
     writer = FakeChatModel(replies=[anthropic(Draft(text=SIMPLE + " Это все."))])
-    models(writer, FakeChatModel(replies=[anthropic(KEPT)]))
+    models(writer, FakeChatModel(replies=[anthropic(UNCHANGED), anthropic(KEPT)]))
     run(["-t", "demo", "--reject", "короче"], code=cli.PAUSED)
     output = capsys.readouterr()
     assert output.out == ""
-    assert "Возвращено с замечанием: короче" in output.err
+    assert "Возвращено с замечанием: короче\nФакты по замечанию не изменились\n" in output.err
     assert "Попытка 2 ждет решения" in output.err
     assert "Замечание проверяющего: короче" in writer.requests[0][1].content
 

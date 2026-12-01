@@ -7,17 +7,23 @@ from ruts_adapt.model import ModelError, Reply
 from ruts_adapt.tasks import (
     FACTS_SYSTEM,
     JUDGE_SYSTEM,
+    REVISE_SYSTEM,
     REWRITE_SYSTEM,
     Draft,
+    FactAction,
     FactCheck,
+    FactEdit,
     Facts,
     FactStatus,
+    Revision,
     Verdict,
     extract_facts,
     judge,
+    revise_facts,
     rewrite,
 )
 from tests.fakes import FakeChatModel, anthropic
+from tests.samples import revision
 
 SOURCE = (
     "Настоящее постановление устанавливает порядок предоставления субсидий юридическим лицам "
@@ -216,4 +222,63 @@ def test_judge_incomplete(statuses, problems):
     with pytest.raises(ModelError) as info:
         judge(fake(Verdict(checks=checks(*statuses))), FACTS, "Черновик")
     assert str(info.value) == f"Судья оценил не каждый факт ровно один раз ({problems})"
+    assert info.value.retryable
+
+
+def test_revise_facts():
+    """Оставленный факт - дословно, убранного нет, переформулированный - новой строкой"""
+    facts = [*FACTS, "Порядок утвердило правительство"]
+    reply = revise_facts(
+        fake(revision(FactAction.KEEP, " Есть доходы ", FactAction.DROP)),
+        SOURCE,
+        facts,
+        "без слова субсидии",
+    )
+    assert reply.output == [FACTS[0], "Есть доходы"]
+
+
+def test_revise_facts_prompt():
+    model = fake(revision(FactAction.KEEP, FactAction.KEEP))
+    reply = revise_facts(model, SOURCE, FACTS, "короче")
+    assert reply == Reply(FACTS, "claude-opus-5-5", 120, 45)
+    assert model.schemas == [Revision]
+    assert sent(model) == (
+        REVISE_SYSTEM,
+        f"<текст>\n{SOURCE}\n</текст>\n\n<факты>\n1. {FACTS[0]}\n2. {FACTS[1]}\n</факты>\n\n"
+        "<замечание>\nкороче\n</замечание>",
+    )
+
+
+def test_revision_schema():
+    """Модель видит решения по-русски, как в промпте"""
+    schema = json.dumps(Revision.model_json_schema(), ensure_ascii=False)
+    assert '["оставить", "убрать", "переформулировать"]' in schema
+    for action in FactAction:
+        assert f"- {action} - " in REVISE_SYSTEM
+
+
+@pytest.mark.parametrize(
+    ("edits", "problems"),
+    [
+        ([(1, FactAction.KEEP, "")], "нет решения: 2"),
+        (
+            [(2, FactAction.KEEP, ""), (1, FactAction.DROP, ""), (2, FactAction.DROP, "")],
+            "несколько решений: 2",
+        ),
+        (
+            [(1, FactAction.KEEP, ""), (2, FactAction.KEEP, ""), (3, FactAction.DROP, "")],
+            "нет такого факта: 3",
+        ),
+        (
+            [(1, FactAction.REPHRASE, " "), (2, FactAction.KEEP, "")],
+            "нет новой формулировки: 1",
+        ),
+    ],
+    ids=["missing", "repeated", "unknown", "empty"],
+)
+def test_revise_facts_invalid(edits, problems):
+    edits = [FactEdit(fact=fact, action=action, text=text) for fact, action, text in edits]
+    with pytest.raises(ModelError) as info:
+        revise_facts(fake(Revision(edits=edits)), SOURCE, FACTS, "короче")
+    assert str(info.value) == f"Пересмотр фактов не годится ({problems})"
     assert info.value.retryable

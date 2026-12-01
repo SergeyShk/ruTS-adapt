@@ -32,7 +32,7 @@ CHAIN = (
 def attempt(number=1, text=SIMPLE, checks=KEPT.checks, gap=None):
     measurement = measure(text)
     gap = TARGET.gap(measurement.grade) if gap is None else gap
-    return Attempt(number, text, measurement, checks, gap, 330)
+    return Attempt(number, text, measurement, checks, FACTS, gap, 330)
 
 
 def test_accepted():
@@ -272,7 +272,7 @@ def test_critique_long_sentences_simple():
 )
 def test_advice_thresholds(grade, gap, features, advice):
     """Пороги совета у самых границ нормы ступени, без норм - у верха норм 4-6 и 10-11 из ruTS"""
-    current = Attempt(1, SIMPLE, replace(SIMPLE_M, **features), KEPT.checks, gap, 330)
+    current = Attempt(1, SIMPLE, replace(SIMPLE_M, **features), KEPT.checks, FACTS, gap, 330)
     text = critique(current, [current], measure(DECREE), Target.from_grade(grade), FACTS)
     assert text.splitlines()[-1] == advice
 
@@ -331,6 +331,21 @@ def test_critique_facts():
         "1. Постановление устанавливает порядок субсидий - в черновике: «правила о налогах»",
         "Потеряны факты, верните их:",
         "2. Субсидии возмещают недополученные доходы",
+    ]
+
+
+def test_critique_revised_facts():
+    """После пересмотра по замечанию факты называются по новому списку, убранные - нет"""
+    checks = [
+        FactCheck(fact=1, status=FactStatus.LOST, quote=""),
+        FactCheck(fact=2, status=FactStatus.DISTORTED, quote="правила о налогах"),
+    ]
+    current = attempt(2, checks=checks)
+    revised = ["Есть новые правила", FACTS[1]]
+    text = critique(current, [current], measure(DECREE), TARGET, revised)
+    assert text.splitlines()[1:] == [
+        "Искажены факты, верните их точный смысл:",
+        "2. Субсидии возмещают недополученные доходы - в черновике: «правила о налогах»",
     ]
 
 
