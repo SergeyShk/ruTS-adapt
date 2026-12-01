@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import httpx
+import httpx2
 import pytest
 from google.genai.types import BlockedReason
 from langchain_anthropic import ChatAnthropic
@@ -8,6 +10,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
+from langchain_openai.chat_models.base import OpenAIInvalidRequestError
 from openai import ContentFilterFinishReasonError, LengthFinishReasonError
 from openai.types.chat import ChatCompletion
 from pydantic import BaseModel, ValidationError
@@ -432,8 +435,24 @@ class StreamError(Exception):
         (TimeoutError("timed out"), True),
         (ModelAPIError("overloaded"), True),
         (StreamError("overloaded_error"), True),
+        (httpx2.RemoteProtocolError("peer closed connection"), True),
+        (httpx2.ReadTimeout("The read operation timed out"), True),
+        (httpx.ConnectError("Connection refused"), True),
+        (httpx.UnsupportedProtocol("Request URL is missing a protocol"), False),
     ],
-    ids=["key", "request", "stream-request", "network", "timeout", "server", "stream-overloaded"],
+    ids=[
+        "key",
+        "request",
+        "stream-request",
+        "network",
+        "timeout",
+        "server",
+        "stream-overloaded",
+        "stream-dropped",
+        "read-timeout",
+        "ollama-connect",
+        "bad-url",
+    ],
 )
 def test_ask_call_error(failure, retryable):
     """Ошибка вызова - ошибка модели; временные сбои повторяемы, ключ и запрос - нет"""
@@ -444,13 +463,21 @@ def test_ask_call_error(failure, retryable):
     assert info.value.retryable is retryable
 
 
+OPENAI_OVERFLOW = OpenAIInvalidRequestError(
+    message="This model's maximum context length is 128000 tokens.",
+    response=httpx2.Response(400, request=httpx2.Request("POST", "https://api.openai.com/v1")),
+    body={"type": "invalid_request_error", "code": "context_length_exceeded"},
+)
+
+
 @pytest.mark.parametrize(
     "reply",
     [
         ContextOverflowError("prompt is too long"),
         anthropic(stop_reason="model_context_window_exceeded"),
+        OPENAI_OVERFLOW,
     ],
-    ids=["request", "stop"],
+    ids=["request", "stop", "openai-code"],
 )
 def test_ask_context_overflow(reply):
     """Текст не помещается в окно контекста: ошибка без повтора, повтор упрется снова"""

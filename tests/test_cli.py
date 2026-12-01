@@ -7,13 +7,15 @@ import runpy
 import signal
 import sqlite3
 import sys
+from dataclasses import dataclass
 from importlib.metadata import version
 from types import SimpleNamespace
 
 import pytest
+from langgraph.checkpoint.serde import jsonplus
 
 import ruts_adapt
-from ruts_adapt import cli
+from ruts_adapt import attempts, cli
 from ruts_adapt.checkpoint import DATABASE, thread_lock
 from ruts_adapt.cli import ArgumentParser, main
 from ruts_adapt.graph import build_graph
@@ -629,6 +631,26 @@ def test_old_version(capsys, models, stdin, monkeypatch):
         "ruts-adapt: ошибка: поток old сохранен другой версией ruts-adapt: начните новый поток "
         "с другим именем\n"
     )
+
+
+def test_old_version_attempt(capsys, caplog, models, stdin, monkeypatch):
+    """Попытка прежнего формата не восстанавливается, но говорит об этом только сверка версии"""
+    stdin(DECREE.encode())
+    models(*fakes())
+    run(["-g", "2", "-r", "-t", "old"], code=cli.PAUSED)
+
+    @dataclass(frozen=True)
+    class Changed(attempts.Attempt):
+        added: int
+
+    monkeypatch.setattr(attempts, "Attempt", Changed)
+    monkeypatch.setattr(jsonplus, "_warned_unreconstructable_types", set())
+    monkeypatch.setattr(cli, "STATE_VERSION", cli.STATE_VERSION + 1)
+    error = fail(capsys, ["-t", "old"])
+    assert error.endswith(
+        "сохранен другой версией ruts-adapt: начните новый поток с другим именем\n"
+    )
+    assert "Could not reconstruct" not in caplog.text
 
 
 def test_data_dir_error(capsys, monkeypatch):

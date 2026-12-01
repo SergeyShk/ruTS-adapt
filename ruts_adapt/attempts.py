@@ -179,7 +179,8 @@ def critique(
             f"{number(current.syllables_per_word, 2)} слога и "
             f"{number(current.letters_per_word, 2)} буквы в слове "
             f"({number(source.syllables_per_word, 2)} и {number(source.letters_per_word, 2)}), "
-            f"{current.complex_words:.0%} слов от пяти слогов ({source.complex_words:.0%})."
+            f"{number(100 * current.complex_words)}% слов от пяти слогов "
+            f"({number(100 * source.complex_words)}%)."
         )
         norm = target.describe_norm()
         if norm is not None:
@@ -193,7 +194,7 @@ def critique(
             f"{item.number}. Сводный класс {number(item.measurement.grade)}: "
             f"{number(item.measurement.words_per_sent)} слова в предложении, "
             f"{number(item.measurement.letters_per_word, 2)} буквы в слове, "
-            f"{item.measurement.complex_words:.0%} слов от пяти слогов"
+            f"{number(100 * item.measurement.complex_words)}% слов от пяти слогов"
             for item in attempts
         ]
     distorted = _renumbered(attempt, attempt.distorted, facts)
