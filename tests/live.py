@@ -68,21 +68,21 @@ def excerpt(text: str) -> str:
     return "\n".join(paragraphs)
 
 
-def texts_by_grade(subject: str) -> Callable[[], str]:
+def texts_by_grade(title: str) -> Callable[[], str]:
     def load() -> str:
         dataset = TextsByGrade()
         dataset.download()
-        (record,) = [item for item in dataset.get_records() if item["subject"] == subject]
+        (record,) = [item for item in dataset.get_records() if item["title"] == title]
         return excerpt(record["text"])
 
     return load
 
 
-def sov_chrest_lit(subject: str) -> Callable[[], str]:
+def sov_chrest_lit(title: str) -> Callable[[], str]:
     def load() -> str:
         dataset = SovChLit()
         dataset.download()
-        (record,) = [item for item in dataset.get_records() if item["subject"] == subject]
+        (record,) = [item for item in dataset.get_records() if item["title"] == title]
         return excerpt(record["text"])
 
     return load

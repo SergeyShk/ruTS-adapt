@@ -32,13 +32,15 @@ def test_measure():
 
 def test_measure_numbers():
     """Числа словами не считаются, как у формул и норм ступеней ruTS"""
-    text = "В 2026 году 5-й класс прочитал 1 250 000 страниц. Это много."
+    text = "В 2026 году 5-й класс прочитал 1 250 000 страниц. Это много: 1 250 000 страниц - достопримечательность."
     m = measure(text)
     bs = BasicStats(text, filter_nums=True)
     assert m.grade == ReadabilityStats(text).consensus_grade
     assert m.grade != ReadabilityStats(BasicStats(text)).consensus_grade
     assert (m.n_words, m.syllables_per_word) == (bs.n_words, bs.n_syllables / bs.n_words)
-    assert (m.words_per_sent, m.letters_per_word) == (3.5, 33 / 7)
+    assert (m.words_per_sent, m.complex_words) == (4.5, 1 / 9)
+    assert m.letters_per_word == sum(n * count for n, count in bs.c_letters.items()) / bs.n_words
+    assert round(m.mtld, 2) == 22.68 != round(DiversityStats(text).mtld, 2)
 
 
 def test_measure_order():
