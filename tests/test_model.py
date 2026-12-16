@@ -59,14 +59,14 @@ def test_chat_model_anthropic(keys):
 @pytest.mark.parametrize(
     "settings",
     [
-        ModelSettings("anthropic:claude-opus-4-5-20251101", None, 32_000),
-        ModelSettings("openai:o3", "high", None),
+        ModelSettings("anthropic:claude-haiku-4-5-20251001", None, 32_000),
+        ModelSettings("openai:gpt-6.1-sol", "high", None),
         ModelSettings("anthropic:claude-haiku-4-5", "low", None),
     ],
-    ids=["claude-dated", "openai-o3", "claude-no-levels"],
+    ids=["claude-dated", "openai-no-levels", "claude-no-levels"],
 )
 def test_chat_model_profile_gaps(keys, settings):
-    """Пробелы в профилях LangChain не отклоняют модели: датированный Claude, o3, Claude без уровней"""
+    """Пробелы в профилях LangChain не отклоняют модели: датированный Claude, GPT и Claude без уровней"""
     assert chat_model(settings).profile is not None
 
 
@@ -147,16 +147,17 @@ def test_chat_model_provider_defaults(keys):
     ("settings", "message"),
     [
         (
-            ModelSettings("openai:gpt-5", "xhigh"),
-            "Модель openai:gpt-5 не поддерживает усилие 'xhigh': допустимо minimal, low, medium, high",
+            ModelSettings("openai:gpt-6-astra", "minimal"),
+            "Модель openai:gpt-6-astra не поддерживает усилие 'minimal': "
+            "допустимо low, medium, high, xhigh, max",
         ),
         (
             ModelSettings("openai:gpt-4.1", "high", None),
             "Модель openai:gpt-4.1 не поддерживает усилие 'high': оставьте усилие пустым",
         ),
         (
-            ModelSettings("openai:gpt-4.1", None, 64_000),
-            "max_tokens=64000 больше предела модели openai:gpt-4.1: 32768",
+            ModelSettings("openai:gpt-5.4", None, 200_000),
+            "max_tokens=200000 больше предела модели openai:gpt-5.4: 128000",
         ),
         (
             ModelSettings("google_genai:gemini-2.5-pro", "low", None),
