@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from enum import StrEnum
 
-from ruts import BasicStats, ReadabilityStats
+from ruts import BasicStats
 from ruts.constants import GRADE_AGE_LEVELS
 from ruts.readability_stats import grade_to_age, level_features, level_norms
 
@@ -50,9 +50,8 @@ class Measurement:
         величины, из которых складываются эти формулы: длина предложения
         (все формулы), длина слова в слогах (Флеш-Кинкайд, индекс Флеша)
         и в буквах (Колман-Лиау, ARI, формула Соловьева, Иванова, Солнышкиной),
-        доля сложных слов - от 5 слогов (SMOG, Дейл-Чейл, Ганнинг). Класс, слова,
-        предложения и слоги считаются без чисел, как в ReadabilityStats ruTS;
-        остальные признаки - с числами, как нормы ступеней (level_features)
+        доля сложных слов - от 5 слогов (SMOG, Дейл-Чейл, Ганнинг). Числа словами
+        не считаются, как у формул и норм ступеней ruTS (level_features)
 
     Атрибуты:
         grade (float): Сводный класс
@@ -99,11 +98,10 @@ def measure(text: str) -> Measurement:
         (9.0, 2.0, 5.0, 0.0)
     """
     bs = BasicStats(text, filter_nums=True)
-    rs = ReadabilityStats(bs)
     features = level_features(text)
     return Measurement(
-        grade=rs.consensus_grade,
-        level=rs.describe_grade(),
+        grade=features["consensus_grade"],
+        level=grade_to_age(features["consensus_grade"]),
         n_words=bs.n_words,
         n_sents=bs.n_sents,
         words_per_sent=features["words_per_sent"],
@@ -208,7 +206,7 @@ class Target:
 
         Пример использования:
             >>> Target.from_grade(2).describe_norm()
-            'обычно 7,4-10,3 слова в предложении, 4,54-4,96 буквы в слове и не больше 1,9% слов от пяти слогов'
+            'обычно 7,4-10,3 слова в предложении, 4,55-4,96 буквы в слове и не больше 1,9% слов от пяти слогов'
         """
         norm = self.norm
         if norm is None:
