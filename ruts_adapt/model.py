@@ -159,7 +159,7 @@ def chat_model(settings: ModelSettings) -> BaseChatModel:
     if settings.provider == "openai" and profile.get("structured_output") is False:
         raise ValueError(f"Модель {settings.model} не поддерживает ответ по JSON-схеме")
     levels = profile.get("reasoning_effort_levels")
-    # Профиль без уровней запрещает усилие только у Gemini: у o-моделей OpenAI и Claude Haiku 5.5
+    # Профиль без уровней запрещает усилие только у Gemini: у части моделей OpenAI и Claude Haiku 5.5
     # уровней в профиле нет, хотя усилие они принимают
     if settings.effort is not None and (
         (levels is not None and settings.effort not in levels)
