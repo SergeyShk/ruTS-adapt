@@ -59,7 +59,7 @@ def test_chat_model_anthropic(keys):
 @pytest.mark.parametrize(
     "settings",
     [
-        ModelSettings("anthropic:claude-sonnet-4-5-20250929", None, 32_000),
+        ModelSettings("anthropic:claude-opus-4-5-20251101", None, 32_000),
         ModelSettings("openai:o3", "high", None),
         ModelSettings("anthropic:claude-haiku-4-5", "low", None),
     ],
@@ -164,8 +164,8 @@ def test_chat_model_provider_defaults(keys):
             "оставьте усилие пустым",
         ),
         (
-            ModelSettings("openai:gpt-4", None, None),
-            "Модель openai:gpt-4 не поддерживает ответ по JSON-схеме",
+            ModelSettings("openai:gpt-5.4-pro", None, None),
+            "Модель openai:gpt-5.4-pro не поддерживает ответ по JSON-схеме",
         ),
     ],
     ids=["effort-level", "no-reasoning", "max-tokens", "no-effort-levels", "no-structured"],
